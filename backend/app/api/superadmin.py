@@ -46,6 +46,8 @@ async def overview(db: AsyncSession = Depends(get_db)):
     reviews = (await db.execute(select(
         func.count(run.id).label("total"),
         func.count(run.id).filter(run.status == "COMPLETED").label("completed"),
+        func.count(run.id).filter(run.status == "PARTIAL").label("partial"),
+        func.count(run.id).filter(run.status.in_(["PENDING", "RUNNING"])).label("active"),
         func.count(run.id).filter(run.status == "FAILED").label("failed"),
         func.coalesce(func.sum(run.findings_count), 0).label("findings"),
     ).where(run.created_at >= since))).mappings().one()

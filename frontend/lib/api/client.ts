@@ -30,7 +30,7 @@ async function csrfToken() {
   return crossOriginCsrfToken;
 }
 
-const PUBLIC_AUTH_PATHS = new Set(["/auth/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/invitations/preview", "/invitations/register"]);
+const PUBLIC_AUTH_PATHS = new Set(["/auth/login", "/auth/superadmin/login", "/auth/register", "/auth/forgot-password", "/auth/reset-password", "/invitations/preview", "/invitations/register"]);
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const method = (options.method ?? "GET").toUpperCase();
@@ -49,6 +49,9 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
     }
     if (typeof window !== "undefined" && path.startsWith("/tenants/") && [401, 403].includes(response.status)) {
       window.dispatchEvent(new Event("kodeistry-access-lost"));
+    }
+    if (typeof window !== "undefined" && path.startsWith("/superadmin/") && [401, 403].includes(response.status)) {
+      window.dispatchEvent(new Event("kodeistry-admin-session-check"));
     }
     throw new ApiError(typeof message === "string" ? message : "Check the form fields and try again.", response.status);
   }

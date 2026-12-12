@@ -88,6 +88,15 @@ async def verify_email(token: str, db: AsyncSession = Depends(get_db)):
 
 @router.post("/login", response_model=Token)
 async def login(user: UserLogin, response: Response, db: AsyncSession = Depends(get_db)):
+    return await _password_login(user, response, db, admin_only=False)
+
+
+@router.post("/superadmin/login", response_model=Token)
+async def superadmin_login(user: UserLogin, response: Response, db: AsyncSession = Depends(get_db)):
+    return await _password_login(user, response, db, admin_only=True)
+
+
+async def _password_login(user: UserLogin, response: Response, db: AsyncSession, *, admin_only: bool):
     db_user = await authenticate_user(db, user.email, user.password)
     if not db_user:
         raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -95,6 +104,9 @@ async def login(user: UserLogin, response: Response, db: AsyncSession = Depends(
         raise HTTPException(403, "This account is suspended.")
     if not db_user.is_verified:
         raise HTTPException(status_code=403, detail="Please verify your email before logging in.")
+    # Never replace a browser session with a regular user on the admin login form.
+    if admin_only and not db_user.password_superadmin:
+        raise HTTPException(403, "This account cannot sign in as a platform administrator.")
     access_token = create_access_token({
         "sub": str(db_user.id), "uid": db_user.id, "sv": db_user.session_version,
         "password_admin": db_user.password_superadmin,
@@ -278,6 +290,9 @@ async def github_oauth_callback(request: Request, code: str | None = None, state
         if invitation_login:
             await db.commit()
             response = _frontend_redirect("/invite")
+        elif github_id in settings.SUPERADMIN_GITHUB_IDS:
+            await db.commit()
+            response = _frontend_redirect("/superadmin")
         else:
             from app.api.onboarding import get_onboarding_status
             onboarding = await get_onboarding_status(db, user)

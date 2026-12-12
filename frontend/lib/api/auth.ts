@@ -1,8 +1,8 @@
 import { apiRequest, clearAuth } from "./client";
 import type { AuthToken, CurrentUser, LoginInput, RegisterInput } from "@/types/auth";
 
-export async function login(payload: LoginInput) {
-  const session = await apiRequest<AuthToken>("/auth/login", {
+export async function login(payload: LoginInput, adminOnly = false) {
+  const session = await apiRequest<AuthToken>(adminOnly ? "/auth/superadmin/login" : "/auth/login", {
     method: "POST",
     body: JSON.stringify(payload),
   });

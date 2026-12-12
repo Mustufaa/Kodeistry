@@ -2,7 +2,7 @@ import { apiRequest } from "./client";
 
 export interface Overview {
   totals: { users: number; suspended: number; workspaces: number; paused: number; repositories: number; private: number };
-  reviews: { total: number; completed: number; failed: number; findings: number };
+  reviews: { total: number; completed: number; partial: number; active: number; failed: number; findings: number };
   usage: { model: string; reviews: number; priced: number; tokens: number | null; cost: number | null }[];
   configuration: { review_model: string; fallback_model: string; github_app: string; session_minutes: number };
 }

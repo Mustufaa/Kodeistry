@@ -12,7 +12,7 @@ import { formatDate } from "@/lib/format";
 
 const headings = {
   users: ["Account", "Status", "Workspaces", "Joined", "Access"],
-  workspaces: ["Workspace", "Type", "Members", "Repositories", "Automatic reviews"],
+  workspaces: ["Workspace", "Type", "Members", "Repositories", "Code reviews"],
   events: ["Action", "Administrator", "Target", "When"],
 };
 
@@ -130,7 +130,7 @@ function Confirm({ change, busy, error, onClose, onConfirm }: {
   const warning = change.type === "user" ? !change.item.is_suspended : !change.item.reviews_paused;
   const detail = change.type === "user"
     ? warning ? "Existing sessions will end. The user will be unable to sign in until reactivated." : "The user will need to sign in again."
-    : warning ? "New automatic PR reviews will pause. Existing runs and repository selections stay intact." : "New PR events will use the workspace’s saved repository selection.";
+    : warning ? "Manual and automatic reviews will pause. Reviews already in progress can finish." : "Manual reviews will be available again. Automatic reviews will use the saved selection.";
   return (
     <dialog ref={dialog} aria-labelledby="confirm-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
       className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md space-y-4 rounded-xl border bg-card p-6 text-foreground shadow-xl backdrop:bg-black/50">

@@ -1,4 +1,6 @@
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from sqlalchemy import select
@@ -22,6 +24,43 @@ async def oauth_fixture(env, monkeypatch):
     monkeypatch.setattr(settings, "SUPERADMIN_GITHUB_IDS", frozenset({987654}))
     token = create_access_token({"uid": uid, "sub": str(uid), "oauth_github_id": 987654})
     return {"Authorization": "Bearer " + token}
+
+
+@pytest.mark.asyncio
+async def test_admin_sign_in_and_sign_out_without_workspace(env):
+    path = "/api/auth/superadmin/login"
+    admin = env.users["newcomer"]
+    async with env.db() as db:
+        (await db.get(User, admin.id)).password_superadmin = True
+        await db.commit()
+
+    denied = await env.client.post(path, json={"email": env.users["owner"].email,
+                                              "password": PASSWORD, "password_superadmin": True})
+    assert denied.status_code == 403 and "set-cookie" not in denied.headers
+    assert (await env.client.get("/api/auth/me")).status_code == 401
+    signed_in = await env.client.post(path, json={"email": admin.email, "password": PASSWORD})
+    assert signed_in.status_code == 200 and signed_in.json()["is_superadmin"] is True
+    assert (await env.client.get("/api/auth/me")).json()["is_superadmin"] is True
+    for section in ("overview", "users", "workspaces", "events"):
+        assert (await env.client.get("/api/superadmin/" + section)).status_code == 200
+    assert (await env.client.post("/api/auth/logout")).status_code == 403
+    csrf = (await env.client.get("/api/auth/csrf")).json()["csrf_token"]
+    assert (await env.client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf})).status_code == 204
+    assert (await env.client.get("/api/superadmin/overview")).status_code == 401
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invitation", [True, False])
+async def test_allowlisted_github_admin_skips_onboarding_and_respects_invites(env, monkeypatch, invitation):
+    monkeypatch.setattr(settings, "SUPERADMIN_GITHUB_IDS", frozenset({12345}))
+    monkeypatch.setattr("app.api.auth._github_identity", AsyncMock(
+        return_value=({"id": 12345, "login": "test-admin"}, env.users["newcomer"].email)
+    ))
+    start = await env.client.get("/api/auth/github", params={"return_to": "/invite"} if invitation else {})
+    state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+    callback = await env.client.get("/api/auth/github/callback", params={"code": "test", "state": state})
+    assert urlsplit(callback.headers["location"]).path == ("/invite" if invitation else "/superadmin")
+    assert (await env.client.get("/api/auth/me")).json()["is_superadmin"] is True
 
 
 @pytest.mark.asyncio
