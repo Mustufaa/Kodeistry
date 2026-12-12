@@ -41,6 +41,14 @@ If you add the Email addresses account permission to an existing app, save the c
 
 Users choose **All repositories** or **Only select repositories** in GitHub's own installation UI. Kodeistry never asks for an installation ID, owner, or repository name.
 
+## Choosing repositories for automatic reviews
+
+Apply the backend migration with `alembic upgrade head` before deploying the API. Existing workspaces continue to review all connected repositories by default.
+
+Under **Repositories → Automatic PR reviews**, a workspace owner or admin can select **Single repository** or **Selected repositories**, choose rows in the table, then click **Save selection**. Search and visibility filters leave checked rows selected. **All repositories** also includes future connections.
+
+The setting applies to pull requests opened, reopened, or updated after saving. Other repositories stay connected and keep their review history and member assignments. Syncing GitHub preserves the selection. If every selected repository becomes unavailable, automatic reviews stay paused until a selected repository returns or the setting changes.
+
 ## Localhost versus a public backend URL
 
 The OAuth callback and Setup URL are top-level browser redirects. They may use `localhost` when GitHub and the browser are running on the same development machine. The webhook is a server-to-server request from GitHub and **must** use a public HTTPS URL such as the Render backend.

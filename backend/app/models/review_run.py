@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Float
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
@@ -17,6 +17,10 @@ class ReviewRunStatus(str, Enum):
 
 class ReviewRun(Base):
     __tablename__ = "review_runs"
+
+    ai_model: Mapped[str | None] = mapped_column(String(255))
+    ai_tokens: Mapped[int | None] = mapped_column(Integer)
+    ai_cost_usd: Mapped[float | None] = mapped_column(Float)
 
     id: Mapped[int] = mapped_column(
         primary_key=True,

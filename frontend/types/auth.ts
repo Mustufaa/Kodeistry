@@ -1,9 +1,11 @@
 export interface AuthToken {
+  is_superadmin?: boolean;
   access_token: string;
   token_type: string;
 }
 
 export interface CurrentUser {
+  is_superadmin?: boolean;
   id: number;
   full_name: string;
   email: string;

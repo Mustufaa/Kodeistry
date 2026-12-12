@@ -3,6 +3,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import get_current_user
+from app.core.membership import lock_team, membership
+from app.core.repository_access import validate_assignments
+from app.services.repository_service import review_repository_ids
 from app.db.session import get_db
 from app.models.user import User
 from app.models.tenant import Tenant
@@ -56,6 +59,34 @@ async def get_tenant_installation(
             detail="No GitHub installation connected to this tenant",
         )
     return installation
+
+
+@router.get("/review-selection", response_model=RepositorySelection)
+async def get_review_selection(
+    tenant_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await membership(db, tenant_id, current_user, {"OWNER", "ADMIN"})
+    ids = await review_repository_ids(db, tenant_id)
+    return RepositorySelection(select_all=ids is None, repository_ids=ids or [])
+
+
+@router.put("/review-selection", response_model=RepositorySelection)
+async def save_review_selection(
+    tenant_id: int,
+    data: RepositorySelection,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await membership(db, tenant_id, current_user, {"OWNER", "ADMIN"})
+    if data.select_all == bool(data.repository_ids):
+        raise HTTPException(422, "Choose all repositories or select at least one repository.")
+    tenant = await lock_team(db, tenant_id)
+    ids = None if data.select_all else await validate_assignments(db, tenant_id, data.repository_ids)
+    tenant.review_repository_ids = ids
+    await db.commit()
+    return RepositorySelection(select_all=ids is None, repository_ids=ids or [])
 
 
 @router.get("/available")

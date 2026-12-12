@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.github.client import GitHubClient
 from app.models.github_installation import GitHubInstallation
 from app.models.repository import Repository
+from app.models.tenant import Tenant
 
 
 @dataclass(frozen=True)
@@ -107,6 +108,18 @@ async def sync_installation_repositories(
         updated=updated,
         removed=removed,
     )
+
+
+async def review_repository_ids(db: AsyncSession, tenant_id: int) -> list[int] | None:
+    result = await db.execute(select(Tenant.review_repository_ids).where(Tenant.id == tenant_id))
+    return result.scalar_one()
+
+
+async def automatic_review_enabled(db: AsyncSession, repository: Repository) -> bool:
+    paused, ids = (await db.execute(
+        select(Tenant.reviews_paused, Tenant.review_repository_ids).where(Tenant.id == repository.tenant_id)
+    )).one()
+    return not paused and (ids is None or repository.id in ids)
 
 
 async def get_repository_for_installation(

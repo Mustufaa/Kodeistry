@@ -1,6 +1,18 @@
 import { apiRequest } from "./client";
 import type { RepositoryItem } from "@/types/repository";
 import type { ReviewRun } from "@/types/review";
+import type { ReviewSelection } from "@/lib/review-selection";
+
+export function getReviewSelection(tenantId: number) {
+  return apiRequest<ReviewSelection>(`/tenants/${tenantId}/repositories/review-selection`);
+}
+
+export function saveReviewSelection(tenantId: number, selection: ReviewSelection) {
+  return apiRequest<ReviewSelection>(`/tenants/${tenantId}/repositories/review-selection`, {
+    method: "PUT",
+    body: JSON.stringify(selection),
+  });
+}
 
 export interface AvailableRepository {
   id: number;

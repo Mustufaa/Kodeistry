@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 
 class Severity(str, Enum):
@@ -80,6 +80,11 @@ class ReviewResult(BaseModel):
     """
     Complete result of reviewing a Pull Request.
     """
+
+    # Provider metadata stays out of prompts, structured output schemas and PR responses.
+    _ai_model: str | None = PrivateAttr(default=None)
+    _ai_tokens: int | None = PrivateAttr(default=None)
+    _ai_cost_usd: float | None = PrivateAttr(default=None)
 
     findings: list[PersistedReviewFinding] = Field(
         default_factory=list,

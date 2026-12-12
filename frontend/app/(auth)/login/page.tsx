@@ -35,9 +35,9 @@ function LoginContent() {
     setSubmitting(true);
 
     try {
-      await login({ email: email.trim(), password });
+      const session = await login({ email: email.trim(), password });
       await client.cancelQueries(); client.clear();
-      router.replace(returnTo);
+      router.replace(session.is_superadmin && returnTo !== "/invite" ? "/superadmin" : returnTo);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Unable to sign in. Please try again.");
       setNeedsVerification(err instanceof ApiError && err.status === 403);

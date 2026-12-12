@@ -37,6 +37,10 @@ class User(Base):
         index=True,
     )
 
+    is_suspended: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
+    password_superadmin: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), default=False)
+    session_version: Mapped[int] = mapped_column(server_default="0", default=0)
+
     github_login: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,

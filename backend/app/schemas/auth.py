@@ -55,6 +55,7 @@ class UserLogin(PasswordMixin):
 class Token(BaseModel):
     access_token: str
     token_type: str
+    is_superadmin: bool = False
 
 
 class TokenPayload(BaseModel):

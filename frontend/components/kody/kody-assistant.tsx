@@ -93,7 +93,7 @@ export function KodyAssistant() {
   const pathname = usePathname();
   const { preferences } = usePreferences();
   // Keep compact authentication forms clear of the floating assistant.
-  if (pathname === "/login" || pathname === "/register") return null;
+  if (pathname === "/login" || pathname === "/register" || pathname === "/superadmin") return null;
   return preferences.showAssistant ? <KodyAssistantContent showGreeting={preferences.showGreeting} /> : null;
 }
 

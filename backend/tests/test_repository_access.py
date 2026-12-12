@@ -45,6 +45,31 @@ async def get(env, suffix, actor="member"):
     return await env.client.get(f"/api/tenants/{env.team}"+suffix, headers=auth(env, actor))
 
 @pytest.mark.asyncio
+async def test_sync_includes_private_repo_beyond_first_six_in_dashboard_and_list(env, monkeypatch):
+    install = {"account": {"login": "shared", "type": "Organization"}}
+    repos = [
+        {"id": 2000 + i, "owner": {"login": "shared"}, "name": name,
+         "full_name": f"shared/{name}", "private": name == "z-private"}
+        for i, name in enumerate(["a", "b", "c", "d", "e", "f", "z-private"])
+    ]
+    monkeypatch.setattr("app.api.github_installation.get_verified_installation", AsyncMock(return_value=install))
+    monkeypatch.setattr("app.github.client.GitHubClient.list_installation_repositories", AsyncMock(return_value=repos))
+
+    sync = await env.client.post(f"/api/tenants/{env.team}/github/installations/sync", headers=auth(env))
+    assert sync.status_code == 200, sync.text
+    assert sync.json()["total"] == 7
+    for actor in ("owner", "admin", "member"):
+        listed = (await get(env, "/repositories", actor)).json()
+        dashboard = (await get(env, "/dashboard", actor)).json()
+        expected = 0 if actor == "member" else 7
+        assert len(listed) == dashboard["repositories_count"] == len(dashboard["repositories"]) == expected
+        for rows in (listed, dashboard["repositories"]):
+            assert [row["full_name"] for row in rows if row["private"]] == (
+                [] if actor == "member" else ["shared/z-private"]
+            )
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("actor", ["owner", "admin"])
 async def test_managers_see_all_own_team_data(env, extra, actor):
     response = await get(env, "/repositories", actor)
@@ -272,6 +297,70 @@ async def test_assigned_member_remains_read_only(env):
     ]:
         response = await env.client.request(method,f"/api/tenants/{env.team}"+suffix,headers=auth(env,"member"),json=body)
         assert response.status_code == 403, (suffix,response.text)
+
+@pytest.mark.asyncio
+async def test_review_selection_controls_webhooks_and_survives_sync(env, extra, monkeypatch):
+    from app.api import github
+    from app.github.client import GitHubClient
+
+    path = f"/api/tenants/{env.team}/repositories/review-selection"
+    repo, review, _ = env.resources[0]
+    all_repos = {"select_all": True, "repository_ids": []}
+    assert (await env.client.get(path, headers=auth(env))).json() == all_repos
+    selected = {"select_all": False, "repository_ids": [extra[0]]}
+    assert (await env.client.put(path, headers=auth(env, "admin"), json=selected)).json() == selected
+
+    payload = {"id": 1000 + env.team, "owner": {"login": "shared"}, "name": "repo",
+               "full_name": "shared/repo", "private": True}
+    async with env.db() as db:
+        from app.services.repository_service import sync_installation_repositories
+        from app.models.github_installation import GitHubInstallation
+        installation = await db.scalar(select(GitHubInstallation).where(GitHubInstallation.tenant_id == env.team))
+        await sync_installation_repositories(db, installation, [
+            payload, dict(payload, id=99999, name="private", full_name="shared/private"),
+            dict(payload, id=12345, name="new", full_name="shared/new"),
+        ])
+        await db.commit()
+    assert (await env.client.get(path, headers=auth(env))).json() == selected
+    assert len((await get(env, "/repositories", "owner")).json()) == 3
+
+    # Stop at the existing-review check, without making GitHub calls or taking a PostgreSQL lock.
+    monkeypatch.setattr(github, "verify_github_signature", lambda *_: True)
+    monkeypatch.setattr(github, "text", lambda _: select(1))
+    monkeypatch.setattr(github, "set_head_and_enqueue", AsyncMock())
+    head = AsyncMock(return_value="a" * 40)
+    monkeypatch.setattr(GitHubClient, "get_pull_request_commit_sha", head)
+
+    async def webhook(repository):
+        response = await env.client.post("/api/github/webhook", headers={"X-GitHub-Event": "pull_request"},
+            json={"action": "opened", "number": 1, "repository": repository, "installation": {"id": 100 + env.team}})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert (await webhook(payload))["review_skipped"]
+    assert (await webhook(dict(payload, id=12345, name="new")))["review_skipped"]
+    head.assert_not_awaited()
+    multiple = {"select_all": False, "repository_ids": [repo, extra[0]]}
+    assert (await env.client.put(path, headers=auth(env), json=multiple)).json() == multiple
+    assert (await webhook(payload))["review_run_id"] == review
+    assert (await env.client.put(path, headers=auth(env), json=all_repos)).json() == all_repos
+    assert (await env.client.get(path, headers=auth(env))).json() == all_repos
+
+
+@pytest.mark.asyncio
+async def test_review_selection_rejects_unavailable_repos_and_unauthorized_users(env):
+    path = f"/api/tenants/{env.team}/repositories/review-selection"
+    for actor in ("member", "outsider"):
+        assert (await env.client.get(path, headers=auth(env, actor))).status_code == 403
+        assert (await env.client.put(path, headers=auth(env, actor), json={"select_all": True})).status_code == 403
+    async with env.db() as db:
+        repo = await db.get(Repository, env.resources[0][0])
+        repo.is_active = False
+        await db.commit()
+    for body in [{"repository_ids": []}, {"repository_ids": [repo.id]},
+                 {"repository_ids": [env.resources[1][0]]}, {"select_all": True, "repository_ids": [repo.id]}]:
+        assert (await env.client.put(path, headers=auth(env), json=body)).status_code == 422
+
 
 @pytest.mark.asyncio
 async def test_repository_selection_preserves_assignments_and_history(env, monkeypatch):

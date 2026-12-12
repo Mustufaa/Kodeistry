@@ -36,6 +36,7 @@ from app.services.fix_queue import set_head_and_enqueue, attach_observations
 
 from app.services.repository_service import (
     get_repository_for_installation,
+    automatic_review_enabled,
 )
 from app.api.github_installation import (
     apply_installation_account,
@@ -276,6 +277,9 @@ async def github_webhook(
             "installation_id": installation_id,
         }
 
+    if not await automatic_review_enabled(db, connected_repository):
+        return {"message": "Automatic reviews are disabled for this repository.", "review_skipped": True}
+
     client = GitHubClient()
 
     # --------------------------------------------------------
@@ -351,6 +355,9 @@ async def github_webhook(
         review_result = await review_changed_files(
             review_files
         )
+        review_run.ai_model = review_result._ai_model
+        review_run.ai_tokens = review_result._ai_tokens
+        review_run.ai_cost_usd = review_result._ai_cost_usd
 
         # ----------------------------------------------------
         # 10. Post inline review to GitHub

@@ -5,15 +5,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useCurrentTenant } from "@/hooks/use-current-tenant";
 import { apiRequest } from "@/lib/api/client";
+import { repositoryAccessChange, type RepositoryAccess } from "@/lib/repository-access";
 import { Button } from "@/components/ui/button";
-
-type Access = { role: "OWNER" | "ADMIN" | "MEMBER"; repository_ids: number[] };
 
 export function RepositoryAccessGate({ children }: { children: React.ReactNode }) {
   const { tenantId } = useCurrentTenant();
   const pathname = usePathname();
   const client = useQueryClient();
-  const previous = useRef<{ tenant: number; fingerprint: string } | null>(null);
+  const previous = useRef<{ tenant: number; access: RepositoryAccess } | null>(null);
   const access = useQuery({
     queryKey: ["repository-access", tenantId],
     enabled: !!tenantId,
@@ -22,16 +21,24 @@ export function RepositoryAccessGate({ children }: { children: React.ReactNode }
     refetchOnWindowFocus: "always",
     retry: false,
     queryFn: async () => {
-      const next = await apiRequest<Access>("/tenants/" + tenantId + "/access");
-      const fingerprint = JSON.stringify(next);
-      if (previous.current && previous.current.tenant === tenantId && previous.current.fingerprint !== fingerprint) {
-        // Remove query caches AND mounted component state when a grant or role changes.
+      const next = await apiRequest<RepositoryAccess>("/tenants/" + tenantId + "/access");
+      const change = previous.current && previous.current.tenant === tenantId
+        ? repositoryAccessChange(previous.current.access, next)
+        : "unchanged";
+      if (change === "reset") {
+        // Clear cached data and mounted component state on revocation or role change.
         await client.cancelQueries({ predicate: (query) => query.queryKey[0] !== "repository-access" });
         client.clear();
         window.location.replace("/dashboard");
-        return new Promise<Access>(() => {});
+        return new Promise<RepositoryAccess>(() => {});
       }
-      previous.current = { tenant: tenantId!, fingerprint };
+      previous.current = { tenant: tenantId!, access: next };
+      if (change === "added") {
+        // A sync can add repositories while the user is looking at the list.
+        void client.invalidateQueries({ predicate: (query) =>
+          query.queryKey[1] === tenantId && query.queryKey[0] !== "repository-access"
+        });
+      }
       return next;
     },
   });

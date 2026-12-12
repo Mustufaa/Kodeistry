@@ -60,8 +60,22 @@ async def get_current_user(
         user = await db.scalar(select(User).where(User.email == subject))
     if user is None:
         raise HTTPException(status_code=401, detail="User not found.", headers={"WWW-Authenticate": "Bearer"})
+    if user.is_suspended or user.session_version != payload.get("sv", 0):
+        raise HTTPException(status_code=401, detail="Session is no longer active.")
     if not user.is_verified:
         raise HTTPException(status_code=403, detail="Please verify your email before continuing.")
+    request.state.is_superadmin = (
+        user.github_id in settings.SUPERADMIN_GITHUB_IDS
+        and payload.get("oauth_github_id") == user.github_id
+    ) or (
+        user.password_superadmin and payload.get("password_admin") is True
+    )
     from app.core.repository_access import scope_session
     scope_session(db, user.id)
+    return user
+
+
+async def require_superadmin(request: Request, user: User = Depends(get_current_user)) -> User:
+    if not getattr(request.state, "is_superadmin", False):
+        raise HTTPException(403, "Platform administrator access required.")
     return user

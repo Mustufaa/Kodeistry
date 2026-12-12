@@ -43,9 +43,6 @@ async def get_dashboard_summary(
         .where(GitHubInstallation.is_active.is_(True))
         .order_by(GitHubInstallation.id.desc())
     )
-    repositories_count = await db.scalar(
-        select(func.count()).select_from(Repository).where(Repository.tenant_id == tenant_id, Repository.is_active.is_(True))
-    ) or 0
     reviews_count = await db.scalar(
         select(func.count()).select_from(ReviewRun).where(ReviewRun.tenant_id == tenant_id)
     ) or 0
@@ -78,7 +75,6 @@ async def get_dashboard_summary(
         .where(Repository.tenant_id == tenant_id, Repository.is_active.is_(True))
         .group_by(Repository.id)
         .order_by(Repository.full_name)
-        .limit(6)
     )
     repositories = [
         DashboardRepositoryResponse(
@@ -101,7 +97,7 @@ async def get_dashboard_summary(
         user=CurrentUserResponse.model_validate(current_user),
         workspace=TenantResponse.model_validate(tenant),
         github=GitHubInstallationResponse.model_validate(installation) if installation and membership.role != "MEMBER" else None,
-        repositories_count=repositories_count,
+        repositories_count=len(repositories),
         pull_requests_count=pull_requests_count,
         reviews_count=reviews_count,
         findings_count=findings_count,

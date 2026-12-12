@@ -31,6 +31,7 @@ class TenantMemberResponse(BaseModel):
 
 
 class CurrentUserResponse(BaseModel):
+    is_superadmin: bool = False
     id: int
     full_name: str
     email: EmailStr

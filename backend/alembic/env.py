@@ -9,6 +9,7 @@ from app.db.base import Base
 
 # Import all models here so Alembic can detect them
 import app.models.user
+import app.models.admin_event
 import app.models.tenant
 import app.models.tenant_member
 import app.models.repository_member

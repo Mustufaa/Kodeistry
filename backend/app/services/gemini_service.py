@@ -1,5 +1,6 @@
 import asyncio
 import json
+import math
 
 import httpx
 
@@ -9,6 +10,27 @@ from google.genai.errors import ClientError, ServerError
 
 from app.core.config import settings
 from app.schemas.review import ReviewResult
+
+
+def _nonnegative(value) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) and number >= 0 else None
+
+
+def record_gemini_usage(result: ReviewResult, usage) -> None:
+    result._ai_model = settings.GEMINI_MODEL[:255]
+    total = getattr(usage, "total_token_count", None)
+    prompt = getattr(usage, "prompt_token_count", None)
+    if not isinstance(total, int) or not 0 <= total <= 2147483647:
+        return
+    result._ai_tokens = total
+    input_rate = _nonnegative(settings.GEMINI_INPUT_USD_PER_MILLION)
+    output_rate = _nonnegative(settings.GEMINI_OUTPUT_USD_PER_MILLION)
+    if isinstance(prompt, int) and 0 <= prompt <= total and input_rate is not None and output_rate is not None:
+        result._ai_cost_usd = _nonnegative((prompt * input_rate + (total - prompt) * output_rate) / 1_000_000)
 
 
 # ============================================================
@@ -143,7 +165,9 @@ async def review_with_gemini(
                     "review response."
                 )
 
-            return response.parsed
+            result = ReviewResult.model_validate(response.parsed)
+            record_gemini_usage(result, getattr(response, "usage_metadata", None))
+            return result
 
         # ----------------------------------------------------
         # GEMINI 429
@@ -347,9 +371,15 @@ async def review_with_openrouter(
 
     try:
 
-        return ReviewResult.model_validate(
-            parsed
-        )
+        result = ReviewResult.model_validate(parsed)
+        result._ai_model = settings.OPENROUTER_MODEL[:255]
+        usage = data.get("usage")
+        if isinstance(usage, dict):
+            total = usage.get("total_tokens")
+            if isinstance(total, int) and 0 <= total <= 2147483647:
+                result._ai_tokens = total
+            result._ai_cost_usd = _nonnegative(usage.get("cost"))
+        return result
 
     except Exception as exc:
 

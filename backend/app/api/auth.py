@@ -68,8 +68,10 @@ async def register(user: UserRegister, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/me", response_model=CurrentUserResponse)
-async def me(current_user: User = Depends(get_current_user)):
-    return current_user
+async def me(request: Request, current_user: User = Depends(get_current_user)):
+    profile = CurrentUserResponse.model_validate(current_user)
+    profile.is_superadmin = request.state.is_superadmin
+    return profile
 
 
 @router.get("/verify-email")
@@ -89,11 +91,16 @@ async def login(user: UserLogin, response: Response, db: AsyncSession = Depends(
     db_user = await authenticate_user(db, user.email, user.password)
     if not db_user:
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    if db_user.is_suspended:
+        raise HTTPException(403, "This account is suspended.")
     if not db_user.is_verified:
         raise HTTPException(status_code=403, detail="Please verify your email before logging in.")
-    access_token = create_access_token({"sub": str(db_user.id), "uid": db_user.id})
+    access_token = create_access_token({
+        "sub": str(db_user.id), "uid": db_user.id, "sv": db_user.session_version,
+        "password_admin": db_user.password_superadmin,
+    })
     _set_auth_cookie(response, access_token)
-    return {"access_token": access_token, "token_type": "bearer"}
+    return {"access_token": access_token, "token_type": "bearer", "is_superadmin": db_user.password_superadmin}
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -245,6 +252,8 @@ async def github_oauth_callback(request: Request, code: str | None = None, state
             if email_user.github_id not in (None, github_id):
                 raise RuntimeError("This email is linked to a different GitHub account")
             user = email_user
+        if user is not None and user.is_suspended:
+            raise GitHubOAuthError("suspended", "This account is suspended.")
         if user is None:
             user = User(
                 full_name=github_user.get("name") or login_name,
@@ -276,7 +285,8 @@ async def github_oauth_callback(request: Request, code: str | None = None, state
             response = _frontend_redirect("/dashboard" if onboarding.onboarding_complete else "/onboarding/github")
         _set_auth_cookie(
             response,
-            create_access_token({"sub": str(user.id), "uid": user.id}),
+            create_access_token({"sub": str(user.id), "uid": user.id, "sv": user.session_version,
+                                 "oauth_github_id": github_id}),
         )
         response.delete_cookie(settings.OAUTH_STATE_COOKIE_NAME, path="/api/auth/github")
         logger.info("GitHub OAuth completed for user_id=%s", user.id)

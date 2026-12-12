@@ -58,6 +58,13 @@ def _parse_cors_allowed_origins(value: str) -> list[str]:
 
 
 class Settings:
+    # Only GitHub OAuth sessions with an explicitly configured numeric ID qualify.
+    SUPERADMIN_GITHUB_IDS = frozenset(
+        int(value.strip()) for value in config("SUPERADMIN_GITHUB_IDS", default="").split(",")
+        if value.strip().isascii() and value.strip().isdigit() and int(value.strip()) > 0
+    )
+    GEMINI_INPUT_USD_PER_MILLION = config("GEMINI_INPUT_USD_PER_MILLION", default="")
+    GEMINI_OUTPUT_USD_PER_MILLION = config("GEMINI_OUTPUT_USD_PER_MILLION", default="")
 
     # ============================================================
     # Database

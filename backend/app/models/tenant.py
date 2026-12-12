@@ -1,9 +1,12 @@
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    JSON,
+    false,
     String,
     UniqueConstraint,
 )
@@ -63,6 +66,12 @@ class Tenant(Base):
         ),
         nullable=True,
     )
+
+    # NULL includes future repositories. Explicit IDs survive installation syncs.
+    review_repository_ids: Mapped[list[int] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True, deferred=True,
+    )
+    reviews_paused: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

@@ -12,6 +12,7 @@ from app.db.database import engine
 from app.core.config import settings
 from app.core.membership import authorize_team_request
 from app.api.team import router as team_router
+from app.api.superadmin import router as superadmin_router
 from app.api import auth
 from app.api.secret_scans import router as secret_scan_router, finding_router as secret_finding_router
 from app.api.github import router as github_router
@@ -62,6 +63,7 @@ app.include_router(github_router)
 app.include_router(github_setup_router)
 app.include_router(tenant_router)
 app.include_router(team_router)
+app.include_router(superadmin_router)
 app.include_router(github_installation_router, dependencies=[Depends(authorize_team_request)])
 app.include_router(repository_router, dependencies=[Depends(authorize_team_request)])
 app.include_router(review_router, dependencies=[Depends(authorize_team_request)])

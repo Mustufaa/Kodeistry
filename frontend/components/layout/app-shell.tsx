@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ChevronsLeft,
@@ -16,7 +16,7 @@ import {
   Menu,
   Settings,
   ShieldCheck,
-  Bell,
+  ShieldUser,
   ScanSearch,
   Users,
   X,
@@ -135,6 +135,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <div className="border-t p-3">
+        {user?.is_superadmin && (
+          <Link href="/superadmin" title="Superadmin"
+            className={cn("flex h-10 items-center gap-3 rounded-lg text-sm text-muted-foreground hover:bg-accent hover:text-foreground", collapsed && !mobile ? "justify-center" : "px-3")}>
+            <ShieldUser className="size-[17px]" />
+            {!collapsed || mobile ? "Superadmin" : null}
+          </Link>
+        )}
         <div className={cn("mb-2 flex items-center", collapsed && !mobile ? "justify-center" : "justify-between px-1")}>
           {!collapsed || mobile ? <span className="text-xs text-muted-foreground">Theme</span> : null}
           <ThemeToggle />
