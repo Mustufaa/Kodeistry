@@ -15,14 +15,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useCurrentTenant } from "@/hooks/use-current-tenant";
 import { getRepositories } from "@/lib/api/repositories";
 import { getReview } from "@/lib/api/reviews";
-import { toast } from "sonner";
 import { formatDate, shortSha } from "@/lib/format";
 
 export default function ReviewDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { tenantId } = useCurrentTenant();
   const [copied, setCopied] = useState("");
-  const reviewQuery = useQuery({ queryKey: ["review", tenantId, id], queryFn: () => getReview(tenantId!, Number(id)), enabled: !!tenantId && !!id, refetchInterval: (query) => query.state.data?.findings?.some((finding) => finding.verification_status === "RECHECKING") ? 3000 : false });
+  const reviewQuery = useQuery({ queryKey: ["review", tenantId, id], queryFn: () => getReview(tenantId!, Number(id)), enabled: !!tenantId && !!id, refetchInterval: (query) => ["RUNNING", "PENDING"].includes(query.state.data?.status ?? "") || query.state.data?.findings?.some((finding) => finding.verification_status === "RECHECKING") ? 3000 : false });
   const repositoriesQuery = useQuery({ queryKey: ["repositories", tenantId], queryFn: () => getRepositories(tenantId!), enabled: !!tenantId });
   const review = reviewQuery.data;
   const repository = repositoriesQuery.data?.find((repo) => repo.id === review?.repository_id);
@@ -47,8 +46,8 @@ export default function ReviewDetailPage() {
     <div className="space-y-7">
       <PageHeader
         eyebrow={repository?.full_name ?? `Repository ${review.repository_id}`}
-        title={`Pull request #${review.pull_request_number}`}
-        description={`Review run #${review.id} ? ${formatDate(review.created_at)}`}
+        title={review.pull_request_number ? `Pull request #${review.pull_request_number}` : "Manual repository review"}
+        description={`Review run #${review.id} · ${formatDate(review.created_at)}`}
         actions={<><Button asChild variant="ghost"><Link href="/reviews"><ArrowLeft className="size-4" />Reviews</Link></Button>{repository?.html_url ? <Button asChild variant="outline"><a href={repository.html_url} target="_blank" rel="noreferrer"><GitPullRequest className="size-4" />Open repository</a></Button> : null}</>}
       />
 
@@ -66,8 +65,13 @@ export default function ReviewDetailPage() {
         <Card className="min-w-0 overflow-hidden">
           <CardHeader className="border-b px-5 py-4"><CardTitle className="flex items-center gap-2"><ShieldAlert className="size-4 text-violet-600 dark:text-violet-400" />Review findings</CardTitle></CardHeader>
           <CardContent className="p-0">
-            {(review.findings ?? []).length === 0 ? (
-              <div className="flex min-h-64 flex-col items-center justify-center p-8 text-center"><div className="grid size-11 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"><Check className="size-5" /></div><h2 className="mt-4 text-sm font-semibold">No findings detected</h2><p className="mt-2 max-w-sm text-sm text-muted-foreground">Kodeistry completed this review without identifying actionable issues.</p></div>
+            {review.status === "PARTIAL" && <p className="border-b bg-amber-500/5 p-5 text-sm">Partial review. Some files or results could not be included. Only reviewed code is reflected below.</p>}
+            {review.status === "FAILED" ? (
+              <p role="alert" className="p-6 text-sm">Review failed. Check GitHub access, supported source files and AI provider availability before retrying.</p>
+            ) : ["PENDING", "RUNNING"].includes(review.status) ? (
+              <p role="status" className="p-6 text-sm">Review {review.status === "PENDING" ? "queued" : "in progress"}. This page updates automatically.</p>
+            ) : (review.findings ?? []).length === 0 ? (
+              <div className="flex min-h-64 flex-col items-center justify-center p-8 text-center"><div className="grid size-11 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"><Check className="size-5" /></div><h2 className="mt-4 text-sm font-semibold">No findings detected</h2><p className="mt-2 max-w-sm text-sm text-muted-foreground">No actionable issues were found in the reviewed code.</p></div>
             ) : (
               <div className="divide-y">{review.findings?.map((finding, index) => {
                 const key = `${finding.filename}-${finding.line}-${index}`;
@@ -93,8 +97,8 @@ export default function ReviewDetailPage() {
         <aside className="space-y-5">
           <Card><CardHeader className="border-b px-5 py-4"><CardTitle>Review metadata</CardTitle></CardHeader><CardContent className="space-y-5 p-5 text-sm">
             <div><p className="text-xs text-muted-foreground">Repository</p><p className="mt-1 break-all font-medium">{repository?.full_name ?? `Repository ${review.repository_id}`}</p></div>
-            <div><p className="text-xs text-muted-foreground">Pull request</p><p className="mt-1 font-medium">#{review.pull_request_number}</p></div>
-            <div><p className="text-xs text-muted-foreground">Commit</p><button type="button" onClick={() => copy(review.commit_sha, "commit")} className="mt-1 inline-flex items-center gap-2 font-mono text-xs hover:text-violet-600 dark:hover:text-violet-400"><GitCommitHorizontal className="size-4 text-muted-foreground" />{shortSha(review.commit_sha)}{copied === "commit" ? <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" /> : <Clipboard className="size-3.5 text-muted-foreground" />}</button></div>
+            <div><p className="text-xs text-muted-foreground">Review source</p><p className="mt-1 font-medium">{review.pull_request_number ? `Pull request #${review.pull_request_number}` : "Default branch"}</p></div>
+            <div><p className="text-xs text-muted-foreground">Commit</p><button type="button" disabled={!review.commit_sha} onClick={() => copy(review.commit_sha, "commit")} className="mt-1 inline-flex items-center gap-2 font-mono text-xs hover:text-violet-600 dark:hover:text-violet-400"><GitCommitHorizontal className="size-4 text-muted-foreground" />{shortSha(review.commit_sha)}{copied === "commit" ? <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" /> : <Clipboard className="size-3.5 text-muted-foreground" />}</button></div>
             <div><p className="text-xs text-muted-foreground">Completed</p><p className="mt-1 text-xs">{formatDate(review.completed_at)}</p></div>
           </CardContent></Card>
         </aside>

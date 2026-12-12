@@ -7,11 +7,15 @@ from sqlalchemy.sql import func
 
 from app.db.base import Base
 
+# GitHub numbers start at 1. The existing non-null column reserves 0 for snapshots.
+MANUAL_REVIEW = 0
+
 
 class ReviewRunStatus(str, Enum):
     PENDING = "PENDING"
     RUNNING = "RUNNING"
     COMPLETED = "COMPLETED"
+    PARTIAL = "PARTIAL"
     FAILED = "FAILED"
 
 

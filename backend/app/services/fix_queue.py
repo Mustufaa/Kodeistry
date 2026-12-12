@@ -87,6 +87,11 @@ async def attach_observations(db, review, new_findings: list[ReviewFinding], rev
             finding.tracked_finding_id = canonical.id
             used.add(canonical.id)
             if canonical.verification_status == "RESOLVED":
+                if not review.pull_request_number:
+                    canonical.verification_status = "NEEDS_REVIEW"
+                    canonical.status = "open"
+                    canonical.resolved_at = None
+                    continue
                 queued = await enqueue(db, canonical.id, review.commit_sha, "RECHECK")
                 if not queued:
                     latest = await db.scalar(select(FixJob).where(

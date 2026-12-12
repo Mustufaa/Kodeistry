@@ -1,7 +1,23 @@
 from datetime import datetime
 from enum import Enum
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, PositiveInt, model_validator
+
+
+class ManualReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    mode: Literal["single", "selected", "all"]
+    repository_ids: list[PositiveInt] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_scope(self):
+        count = len(self.repository_ids)
+        if len(set(self.repository_ids)) != count:
+            raise ValueError("Choose each repository once.")
+        if (self.mode == "all" and count) or (self.mode == "single" and count != 1) or (self.mode == "selected" and not count):
+            raise ValueError("Choose repositories that match the selected scope.")
+        return self
 
 
 class Severity(str, Enum):
@@ -78,7 +94,7 @@ class PersistedReviewFinding(ReviewFinding):
 
 class ReviewResult(BaseModel):
     """
-    Complete result of reviewing a Pull Request.
+    Provider output. Database identities are assigned only after review.
     """
 
     # Provider metadata stays out of prompts, structured output schemas and PR responses.
@@ -86,7 +102,7 @@ class ReviewResult(BaseModel):
     _ai_tokens: int | None = PrivateAttr(default=None)
     _ai_cost_usd: float | None = PrivateAttr(default=None)
 
-    findings: list[PersistedReviewFinding] = Field(
+    findings: list[ReviewFinding] = Field(
         default_factory=list,
     )
 

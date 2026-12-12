@@ -102,7 +102,7 @@ def aware(value: datetime) -> datetime:
 
 def serialize_finding(row) -> AnalyticsFinding:
     finding, review, repository = row
-    github_url = f"{repository.html_url}/pull/{review.pull_request_number}" if repository.html_url else None
+    github_url = f"{repository.html_url}/pull/{review.pull_request_number}" if repository.html_url and review.pull_request_number else None
     return AnalyticsFinding(
         id=finding.id,
         review_id=review.id,
@@ -191,7 +191,7 @@ def summary_for(rows: list, review_rows: list[ReviewRun]) -> AnalyticsSummary:
     reviews = len(review_rows)
     return AnalyticsSummary(
         reviews=reviews,
-        pull_requests=len({(review.repository_id, review.pull_request_number) for review in review_rows}),
+        pull_requests=len({(review.repository_id, review.pull_request_number) for review in review_rows if review.pull_request_number}),
         repositories=len({review.repository_id for review in review_rows}),
         findings=len(rows),
         critical=severities["critical"], high=severities["high"], medium=severities["medium"], low=severities["low"], info=severities["info"],
@@ -319,7 +319,7 @@ async def export_findings(
     writer.writerow(["Finding ID", "Date", "Repository", "Pull Request", "Commit SHA", "Filename", "Line", "Severity", "Category", "Message", "Suggested Fix", "Status", "Resolved At", "Review ID", "GitHub URL"])
     for row in rows:
         item = serialize_finding(row)
-        writer.writerow([item.id, item.created_at.isoformat(), item.repository_name, item.pull_request_number, item.commit_sha, item.filename, item.line, item.severity, item.category, item.message, item.suggestion or "", item.status, item.resolved_at.isoformat() if item.resolved_at else "", item.review_id, item.github_url or ""])
+        writer.writerow([item.id, item.created_at.isoformat(), item.repository_name, item.pull_request_number or "", item.commit_sha, item.filename, item.line, item.severity, item.category, item.message, item.suggestion or "", item.status, item.resolved_at.isoformat() if item.resolved_at else "", item.review_id, item.github_url or ""])
     filename = f"kodeistry-findings-{(end - timedelta(days=1)).strftime('%Y-%m')}.csv"
     content = "\ufeff" + output.getvalue()
     return StreamingResponse(iter([content]), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{filename}"'})

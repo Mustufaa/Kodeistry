@@ -80,6 +80,16 @@ export function FindingResolution({ finding, compact = false }: { finding: Findi
     catch { toast.error("Could not copy prompt"); }
   }
 
+  if (!finding.pull_request_number) {
+    return <div className="mt-3 space-y-3 text-sm">
+      {compact && finding.suggestion && <pre className="overflow-x-auto rounded-lg border p-3">{finding.suggestion}</pre>}
+      {finding.why_it_matters && <p>{finding.why_it_matters}</p>}
+      {finding.recommended_approach && <p>{finding.recommended_approach}</p>}
+      {finding.verification_steps && <p>{finding.verification_steps}</p>}
+      {compact && !finding.suggestion && !finding.recommended_approach && <p>{finding.message}</p>}
+    </div>;
+  }
+
   const suggestion = suggestionQuery.data?.suggestion;
   const tracking = trackingQuery.data;
   const verification = tracking?.verification_status ?? finding.verification_status ?? "OPEN";

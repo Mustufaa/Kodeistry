@@ -43,6 +43,12 @@ async def get_dashboard_summary(
         .where(GitHubInstallation.is_active.is_(True))
         .order_by(GitHubInstallation.id.desc())
     )
+    active_manual_reviews = await db.scalar(
+        select(func.count()).select_from(ReviewRun).where(
+            ReviewRun.tenant_id == tenant_id, ReviewRun.pull_request_number == 0,
+            ReviewRun.status.in_(["PENDING", "RUNNING"]),
+        )
+    )
     reviews_count = await db.scalar(
         select(func.count()).select_from(ReviewRun).where(ReviewRun.tenant_id == tenant_id)
     ) or 0
@@ -60,6 +66,7 @@ async def get_dashboard_summary(
     ) or 0
     pull_requests_count = len((await db.execute(
         select(ReviewRun.repository_id, ReviewRun.pull_request_number)
+        .where(ReviewRun.pull_request_number > 0)
         .where(ReviewRun.tenant_id == tenant_id)
         .distinct()
     )).all())
@@ -98,6 +105,7 @@ async def get_dashboard_summary(
         workspace=TenantResponse.model_validate(tenant),
         github=GitHubInstallationResponse.model_validate(installation) if installation and membership.role != "MEMBER" else None,
         repositories_count=len(repositories),
+        active_manual_reviews=active_manual_reviews,
         pull_requests_count=pull_requests_count,
         reviews_count=reviews_count,
         findings_count=findings_count,

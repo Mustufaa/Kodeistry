@@ -1,6 +1,7 @@
 ﻿import { cn } from "@/lib/utils";
 
 const tones: Record<string, string> = {
+  PARTIAL: "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
   COMPLETED: "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
   RUNNING: "border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400",
   PENDING: "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",

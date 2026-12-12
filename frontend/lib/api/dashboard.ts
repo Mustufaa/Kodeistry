@@ -38,6 +38,7 @@ export interface DashboardSummary {
   } | null;
   repositories_count: number;
   pull_requests_count: number;
+  active_manual_reviews: number;
   reviews_count: number;
   findings_count: number;
   critical_findings_count: number;

@@ -548,7 +548,7 @@ async def get_repository_review_detail(
                 verification_reason=(tracked_by_id.get(finding.tracked_finding_id) or finding).verification_reason,
                 created_at=finding.created_at,
                 resolved_at=(tracked_by_id.get(finding.tracked_finding_id) or finding).resolved_at,
-                github_url=(f"{repository.html_url}/pull/{review_run.pull_request_number}" if repository.html_url else None),
+                github_url=(f"{repository.html_url}/pull/{review_run.pull_request_number}" if repository.html_url and review_run.pull_request_number else None),
             )
             for finding in findings
         ],

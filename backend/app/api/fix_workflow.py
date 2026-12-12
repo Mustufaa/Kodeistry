@@ -43,6 +43,8 @@ async def authorized(db: AsyncSession, tenant_id: int, finding_id: int, user_id:
     if row is None:
         raise HTTPException(404, "Finding not found or repository access revoked.")
     finding, review, repository, installation = row
+    if not review.pull_request_number:
+        raise HTTPException(409, "The pull request assistant requires a pull request.")
     if finding.tracked_finding_id:
         tracked = (await db.execute(
             select(ReviewFinding, ReviewRun)

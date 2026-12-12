@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +13,9 @@ from app.models.review_run import ReviewRun
 from app.models.review_finding import ReviewFinding
 from app.models.repository import Repository
 
+from app.services.manual_review import queue_reviews
 from app.schemas.review import (
+    ManualReviewRequest,
     ReviewRunResponse,
     ReviewRunDetailResponse,
     PersistedReviewFinding as ReviewFindingSchema,
@@ -24,6 +26,18 @@ router = APIRouter(
     prefix="/api/tenants/{tenant_id}/reviews",
     tags=["Reviews"],
 )
+
+
+@router.post("/run", response_model=list[ReviewRunResponse], status_code=status.HTTP_202_ACCEPTED)
+async def run_reviews(
+    tenant_id: int,
+    request: ManualReviewRequest,
+    background: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    # authorize_team_request restricts writes to owners and admins.
+    return await queue_reviews(db, tenant_id, request, current_user.id, background)
 
 
 @router.get(
@@ -215,7 +229,7 @@ async def get_review_history_detail(
                 verification_reason=(tracked_by_id.get(finding.tracked_finding_id) or finding).verification_reason,
                 created_at=finding.created_at,
                 resolved_at=(tracked_by_id.get(finding.tracked_finding_id) or finding).resolved_at,
-                github_url=(f"{repository.html_url}/pull/{review_run.pull_request_number}" if repository and repository.html_url else None),
+                github_url=(f"{repository.html_url}/pull/{review_run.pull_request_number}" if repository and repository.html_url and review_run.pull_request_number else None),
             )
             for finding in findings
         ],

@@ -1,4 +1,4 @@
-﻿export type ReviewStatus = "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+﻿export type ReviewStatus = "PENDING" | "RUNNING" | "COMPLETED" | "PARTIAL" | "FAILED";
 
 export interface ReviewFinding {
   id: number;

@@ -24,6 +24,7 @@ class DashboardSummaryResponse(BaseModel):
     github: GitHubInstallationResponse | None = None
     repositories_count: int
     pull_requests_count: int
+    active_manual_reviews: int
     reviews_count: int
     findings_count: int
     critical_findings_count: int
